@@ -3,6 +3,9 @@ using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
+if (args.Length == 0 || args[0] == "screen" || args[0] == "list")
+    return await ScreenHost.Run(args);
+
 if (args.Length != 2 || !IPAddress.TryParse(args[0], out var address)
     || address.AddressFamily != AddressFamily.InterNetwork || address.Equals(IPAddress.Any)
     || !ushort.TryParse(args[1], out var port) || port == 0)

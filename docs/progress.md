@@ -15,3 +15,7 @@
 3. 在同一 Wi-Fi 下用 MatePad 进行三轮连接、断开和重连，核对两端状态。Android 兼容性尚未验证。
 
 目前没有画面传输、虚拟显示器或 USB 支持。
+
+## 平板浏览器接收端
+
+在 feat/tablet-stream 上加入 HTTPS、WebSocket、测试图、按副屏坐标采集、触控开关和断线恢复。Linux Chromium 回环通过 JPEG、H.264 软件编码和 NVENC 不可用时的自动回退。仅代表合成测试图，尚未验证 Windows 和平板实机。此阶段不分发驱动。

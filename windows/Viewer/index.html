@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ExtendScreen · 扩展屏</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head><body>
+<main id="panel">
+<header><svg viewBox="0 0 44 32" width="42" fill="none" stroke="currentColor" stroke-width="3"><rect x="2" y="3" width="26" height="20" rx="3"/><path d="M15 23v6m-7 0h14"/><rect x="33" y="3" width="9" height="26" rx="2"/></svg>ExtendScreen</header>
+<h1>连接电脑副屏</h1>
+<p id="status" role="status">核对电脑显示的证书指纹，再输入配对码。</p>
+<form id="connect">
+<label>电脑配对码<input id="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{12}" maxlength="12" placeholder="12 位数字" required></label>
+<label>画面模式<select id="mode"><option value="auto">H.264 · 优先使用显卡</option><option value="cpu">H.264 · 软件编码</option><option value="jpeg">JPEG · 兼容模式</option></select></label>
+<div class="row"><label>最大宽度<select id="width"><option>1400</option><option>2100</option><option>2800</option><option value="4096">4096</option></select></label>
+<label>帧率上限<select id="fps"><option>15</option><option selected>30</option><option>60</option></select></label></div>
+<button id="join">连接副屏</button>
+</form><button id="cancel" hidden>取消</button>
+<footer>局域网直连 · 画面不经过云端</footer>
+</main>
+<section id="stage" hidden>
+<video muted playsinline autoplay></video><canvas hidden></canvas>
+<nav><span id="stats"></span><button id="full">全屏</button><button id="leave">断开</button></nav>
+<button id="menu" aria-label="切换工具栏">•••</button>
+</section>
+</body></html>

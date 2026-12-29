@@ -2,15 +2,14 @@
 
 把平板用作 Windows 11 的独立扩展屏。在笔记本上写代码时，可把浏览器或文档拖到平板上，两块屏幕分别显示不同内容。
 
-**当前状态**　项目骨架和设计文档已建立，暂无可运行程序或安装包。先在 HarmonyOS 5.x 上验证 Wi-Fi 连接，再实现视频传输和扩展桌面。USB 与 Android 客户端均在计划内。
+**当前状态**　已有可运行的 .NET 握手服务和回环测试，尚不能显示桌面。先在 HarmonyOS 5.x 上验证 Wi-Fi 连接，再实现视频传输和扩展桌面。USB 与 Android 客户端均在计划内。
 
 ## 从这里开始
 
 ~~~powershell
 git clone https://github.com/2656172491/ExtendScreen.git
 Set-Location ExtendScreen
-git switch dev
-git switch -c feat/wifi-handshake
+git switch feat/wifi-handshake
 ~~~
 
 先读 [Codex 开发规范](AGENTS.md) 和 [开发进度](docs/progress.md)。首个任务只验证两端能否建立连接并交换显示参数。

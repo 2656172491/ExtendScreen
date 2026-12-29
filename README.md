@@ -1,16 +1,30 @@
 # ExtendScreen
 
-让 Android 平板通过 USB 或 Wi-Fi 成为 Windows 11 的第二块显示器。
+把平板用作 Windows 11 的独立扩展屏。在笔记本上写代码时，可把浏览器或文档拖到平板上，两块屏幕分别显示不同内容。
 
-项目处于规划阶段，暂无可运行版本。首个验收场景是在电脑上写代码，把浏览器或文档窗口拖到平板上，两块屏幕独立显示。
+**当前状态**　项目骨架和设计文档已建立，暂无可运行程序或安装包。先在 HarmonyOS 5.x 上验证 Wi-Fi 连接，再实现视频传输和扩展桌面。USB 与 Android 客户端均在计划内。
 
-## 开发计划
+## 从这里开始
 
-- [ ] 在 Windows 11 中接入虚拟显示器，验证扩展模式和窗口移动。
-- [ ] 将副屏画面编码为 H.264，在 Android 平板端硬件解码并全屏显示。
-- [ ] 分别验证 USB 和局域网 Wi-Fi 连接，测试断线重连。
-- [ ] 以 1080p 60 fps 为初步目标，测试小字号代码清晰度、滚动流畅度和鼠标延迟。
+~~~powershell
+git clone https://github.com/2656172491/ExtendScreen.git
+Set-Location ExtendScreen
+git switch dev
+git switch -c feat/wifi-handshake
+~~~
 
-## 硬件验证计划
+先读 [Codex 开发规范](AGENTS.md) 和 [开发进度](docs/progress.md)。首个任务只验证两端能否建立连接并交换显示参数。
 
-首轮计划使用 Ryzen 7 5800H 和 GeForce RTX 3060 Laptop GPU 测试 NVENC 编码。这是测试配置，不代表最低硬件要求。
+| 设计资料 | 主要内容 |
+| --- | --- |
+| [需求](docs/requirements.md) | 设备、办公场景和验收条件 |
+| [架构](docs/architecture.md) | 平台分工与画面传输 |
+| [通信协议](docs/protocol.md) | 首次握手示例和异常处理 |
+| [路线图](docs/roadmap.md) | 各版本交付目标 |
+| [技术决策](docs/decisions.md) | 选型原因和待验证问题 |
+
+## 仓库结构
+
+[Windows 主机](windows/README.md) · [鸿蒙客户端](harmonyos/README.md) · [Android 客户端](android/README.md) · [驱动](driver/README.md) · [共享模块](shared/README.md) · [脚本](scripts/README.md) · [测试](tests/README.md)
+
+计划开源，许可证待定。

@@ -27,6 +27,7 @@ document.onfullscreenchange = () => { $('#full').textContent = document.fullscre
 
 function reset(reason, reconnect = false) {
   clearTimeout(retry);
+  gesture = null;
   const old = current;
   current = null;
   if (old) {

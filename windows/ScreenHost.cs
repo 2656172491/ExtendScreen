@@ -14,6 +14,7 @@ internal static class ScreenHost
     private static readonly SemaphoreSlim Single = new(1);
     private static string pin = NewPin();
     private static string? resume;
+    private static long disconnectedAt;
     private static string NewPin() => RandomNumberGenerator.GetInt32(100000, 1000000).ToString()
         + RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
 
@@ -34,6 +35,8 @@ internal static class ScreenHost
     private static void ListSources(List<ScreenInfo> monitors)
     {
         Console.WriteLine("0   动态测试图");
+        if (monitors.Count == 1)
+            Console.WriteLine("extend   临时启用唯一副屏，断开后恢复（需预装显示驱动）");
         for (int i = 0; i < monitors.Count; i++) Console.WriteLine($"{i+1}   {monitors[i]}");
         Console.WriteLine("可用地址");
         foreach (var nic in NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up))
@@ -57,9 +60,15 @@ internal static class ScreenHost
             args = ["screen", ip == "" ? "127.0.0.1" : ip, source == "" ? "0" : source, "47832"];
             if (Console.ReadLine() == "YES") args = [..args, "--touch"];
         }
+        bool temporary = args.Length >= 3 && args[2] == "extend";
+        if (temporary && monitors.Count != 1)
+        {
+            Console.Error.WriteLine("临时扩展要求初始布局为单屏。已有副屏请直接选择编号。");
+            return 2;
+        }
         if (args.Length is < 3 or > 5 || !IPAddress.TryParse(args[1], out var addr)
             || addr.AddressFamily != AddressFamily.InterNetwork || addr.Equals(IPAddress.Any)
-            || !int.TryParse(args[2], out int index) || index < 0 || index > monitors.Count
+            || !int.TryParse(temporary ? "0" : args[2], out int index) || index < 0 || index > monitors.Count
             || !ushort.TryParse(args.Length >= 4 ? args[3] : "47832", out var port) || port == 0
             || (args.Length == 5 && args[4] != "--touch"))
         {
@@ -68,7 +77,7 @@ internal static class ScreenHost
         }
         var selected = index == 0 ? ScreenInfo.Pattern : monitors[index-1];
         if (selected.Primary) { Console.Error.WriteLine("不能共享主屏。请先在 Windows 设置中扩展桌面。"); return 2; }
-        bool touch = index != 0 && args.Length == 5;
+        bool touch = (temporary || index != 0) && args.Length == 5;
         using var cert = Certificate(addr);
         var builder = WebApplication.CreateSlimBuilder(Array.Empty<string>());
         builder.Logging.ClearProviders();
@@ -117,10 +126,13 @@ internal static class ScreenHost
             { ctx.Response.StatusCode = 403; return; }
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, app.Lifetime.ApplicationStopping);
-            try { await Session(ws, selected, touch, stop); }
+            try { await Session(ws, selected, temporary, touch, stop); }
+            catch (EndOfStreamException) { Console.WriteLine("平板已断开"); }
             catch (Exception e)
             {
                 Console.WriteLine($"会话结束 · {e.GetType().Name}");
+                if (e is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+                    Console.WriteLine(e.Message);
                 if (ws.State == WebSocketState.Open)
                 {
                     using var timeout = new CancellationTokenSource(1000);
@@ -132,7 +144,7 @@ internal static class ScreenHost
         try
         {
             await app.StartAsync();
-            Console.WriteLine($"ExtendScreen   {(index == 0 ? "测试图" : selected.ToString())}   触控 {(touch ? "开" : "关")}");
+            Console.WriteLine($"ExtendScreen   {(temporary ? "临时扩展" : index == 0 ? "测试图" : selected.ToString())}   触控 {(touch ? "开" : "关")}");
             Console.WriteLine(origin);
             Console.WriteLine($"TLS SHA256 {cert.GetCertHashString(HashAlgorithmName.SHA256)}");
             Console.WriteLine($"PIN {pin}");
@@ -150,6 +162,7 @@ internal static class ScreenHost
         while (used < buf.Length)
         {
             var r = await ws.ReceiveAsync(buf.AsMemory(used), token);
+            if (r.MessageType == WebSocketMessageType.Close) throw new EndOfStreamException();
             if (r.MessageType != WebSocketMessageType.Text) throw new InvalidDataException();
             used += r.Count;
             if (r.EndOfMessage)
@@ -158,7 +171,7 @@ internal static class ScreenHost
         throw new InvalidDataException();
     }
 
-    private static async Task Session(WebSocket ws, ScreenInfo screen, bool touch, CancellationTokenSource stop)
+    private static async Task Session(WebSocket ws, ScreenInfo screen, bool temporary, bool touch, CancellationTokenSource stop)
     {
         var token = stop.Token;
         stop.CancelAfter(8000);
@@ -175,37 +188,43 @@ internal static class ScreenHost
         }
         try
         {
-            if (string.IsNullOrEmpty(key) || (key != resume && key != pin))
+            if (string.IsNullOrEmpty(key) || (key != pin && (key != resume || Environment.TickCount64 - disconnectedAt > 60000)))
             {
                 await ws.CloseOutputAsync((WebSocketCloseStatus)4003, "pairing failed", token);
                 return;
             }
             stop.CancelAfter(Timeout.Infinite);
+            if (temporary || screen != ScreenInfo.Pattern)
+            {
+                while (Console.KeyAvailable) Console.ReadKey(true);
+                Console.WriteLine($"请求共享 {(temporary ? "临时副屏" : screen.ToString())}，触控 {(touch ? "开" : "关")}。30 秒内输入 Y 确认。");
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
+                wait.CancelAfter(30000);
+                while (!Console.KeyAvailable) await Task.Delay(100, wait.Token);
+                if (Console.ReadKey(true).Key != ConsoleKey.Y)
+                {
+                    await ws.CloseOutputAsync((WebSocketCloseStatus)4004, "denied", token);
+                    return;
+                }
+            }
             if (key == pin)
             {
-                if (screen != ScreenInfo.Pattern)
-                {
-                    Console.WriteLine($"请求共享 {screen}，触控 {(touch ? "开" : "关")}。30 秒内输入 Y 确认。");
-                    using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
-                    wait.CancelAfter(30000);
-                    while (!Console.KeyAvailable) await Task.Delay(100, wait.Token);
-                    if (Console.ReadKey(true).Key != ConsoleKey.Y)
-                    {
-                        await ws.CloseOutputAsync((WebSocketCloseStatus)4004, "denied", token);
-                        return;
-                    }
-                }
                 resume = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 pin = NewPin();
                 Console.WriteLine($"新设备配对 PIN {pin}");
             }
             await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { resume }), WebSocketMessageType.Text, true, token);
+            using var desktop = temporary ? await TemporaryDesktop.Open(token) : null;
+            if (desktop != null) screen = desktop.Monitor;
+            disconnectedAt = 0;
             var send = Capture.Stream(ws, screen, mode, width, fps, touch, token);
             var input = Controls(ws, screen, touch, token);
             var monitor = Watch(screen, token);
-            await Task.WhenAny(send, input, monitor);
+            var ended = await Task.WhenAny(send, input, monitor);
+            disconnectedAt = Environment.TickCount64;
             await stop.CancelAsync();
-            await Task.WhenAll(send, input, monitor);
+            try { await Task.WhenAll(send, input, monitor); }
+            catch { await ended; throw; }
         }
         finally { Single.Release(); }
     }

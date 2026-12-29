@@ -4,10 +4,23 @@ using System.Text.Json;
 
 internal static class Capture
 {
+    private static string? FindFfmpeg()
+    {
+        var name = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator);
+        foreach (var dir in dirs.Prepend(AppContext.BaseDirectory))
+        {
+            if (!Path.IsPathFullyQualified(dir)) continue;
+            var path = Path.Combine(dir, name);
+            if (File.Exists(path)) return path;
+        }
+        return null;
+    }
+
     internal static ProcessStartInfo Command(ScreenInfo source, int width, int height, int rate, string encoder)
     {
-        var exe = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg");
-        var p = new ProcessStartInfo(File.Exists(exe) ? exe : "ffmpeg")
+        var exe = FindFfmpeg() ?? throw new FileNotFoundException("需要 FFmpeg");
+        var p = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
         };
@@ -42,6 +55,11 @@ internal static class Capture
     {
         int width = Math.Min(maxWidth, source.Width) & ~1;
         int height = (int)Math.Round(source.Height * (double)width / source.Width / 2) * 2;
+        if (OperatingSystem.IsWindows() && (mode == "jpeg" || FindFfmpeg() is null))
+        {
+            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token);
+            return;
+        }
         if (mode == "jpeg") fps = Math.Min(15, fps);
         string[] encoders = mode switch {
             "jpeg" => ["mjpeg"], "cpu" => ["libx264"], _ => ["h264_nvenc", "libx264"]
@@ -71,13 +89,18 @@ internal static class Capture
                     }
                     await ws.SendAsync(buffer.AsMemory(0, n), WebSocketMessageType.Binary, true, limit.Token);
                 }
-                if (started) break;
+                if (started) throw new IOException("视频流中断");
             }
             finally
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync();
             }
+        }
+        if (OperatingSystem.IsWindows() && ws.State == WebSocketState.Open && !token.IsCancellationRequested)
+        {
+            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token);
+            return;
         }
         throw new IOException("编码器已退出，请检查 FFmpeg 或切换兼容模式");
     }

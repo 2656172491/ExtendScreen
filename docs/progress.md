@@ -19,3 +19,7 @@
 ## 平板浏览器接收端
 
 在 feat/tablet-stream 上加入 HTTPS、WebSocket、测试图、按副屏坐标采集、触控开关和断线恢复。Linux Chromium 回环通过 JPEG、H.264 软件编码和 NVENC 不可用时的自动回退。仅代表合成测试图，尚未验证 Windows 和平板实机。此阶段不分发驱动。
+
+## Windows 独立兼容模式与 USB
+
+增加系统 GDI+ JPEG 编码、临时扩展与布局恢复、HDC/ADB 反向端口映射。使用 PowerShell 7.4.6 和模拟工具执行 python tests/usb.py，正常退出、主机报错清理和映射冲突保护通过。未连接真实 USB 设备。Windows 专属功能仅完成编译。

@@ -6,4 +6,5 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><EmbeddedResource Include="Viewer/*" /></ItemGroup>
+  <ItemGroup><PackageReference Include="System.Drawing.Common" Version="10.0.16" /></ItemGroup>
 </Project>

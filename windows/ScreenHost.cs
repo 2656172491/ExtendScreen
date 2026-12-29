@@ -181,7 +181,7 @@ internal static class ScreenHost
         int width = request.GetProperty("width").GetInt32(), fps = request.GetProperty("fps").GetInt32();
         if (mode is not ("auto" or "cpu" or "jpeg") || width is not (1400 or 2100 or 2800 or 4096) ||
             fps is not (15 or 30 or 60)) throw new InvalidDataException();
-        if (!Single.Wait(0))
+        if (!await Single.WaitAsync(1800, token))
         {
             await ws.CloseOutputAsync((WebSocketCloseStatus)4009, "busy", token);
             return;

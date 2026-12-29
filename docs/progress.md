@@ -1,25 +1,23 @@
-# 开发进度
+# 预览版验收记录
 
-## v0.1 主机端原型
+## 已验证
 
-已实现 TCP 监听、握手校验、确认和断线处理。在 Linux 上用 .NET SDK 10.0.405 执行 `dotnet build windows -warnaserror`，零警告、零错误。启动服务后执行 `python3 tests/handshake.py 127.0.0.1 47831`，6 组测试通过。
+- Linux 上 .NET SDK 10.0.405 构建通过，零警告。自包含 win-x64 发布成功，使用 scripts/package.py 检查 ZIP 完整性和 PE 文件头。尚未在 Windows 启动。
+- 旧握手协议通过 6 组 Python 测试和 Node.js 三轮握手。
+- HostChecks 通过负坐标、多屏映射、主屏拒绝、采集参数与非法地址检查。
+- session.py 通过来源、大小、独占、触控未授权和断线恢复检查。修复释放期间过早返回忙的问题。
+- viewer.py 在 Linux Chromium 上完成配对、动态 JPEG、H.264 播放、旧码失效和无 NVIDIA 时回退到 libx264。测试源 1400×920。测试浏览器使用隔离的证书配置，未验证平板是否接受本机证书。
+- usb.py 验证 PowerShell 调用参数、模拟设备映射和异常清理。没有接入真实 USB 设备。完整复测命令见 [测试说明](../tests/README.md)。
 
-## v0.1 鸿蒙客户端原型
+## 真机验收清单
 
-已添加 ArkTS 工程、地址与端口输入、屏幕尺寸上报、握手反馈、取消及手动重连。在 Linux 上运行 Node.js 24 的 `node tests/client.mjs 47831`，协议检查和三轮 .NET 回环握手通过。Python 主机测试复测 6 组通过。工程配置已检查 JSON 语法。
+按 [快速上手](quickstart.md) 逐项验证，并记录系统版本、分辨率、运行时长及失败步骤。
 
-## 待验证
+- [ ] Windows 11、Ryzen 7 5800H、RTX 3060 Laptop，无 FFmpeg 时启动内置测试图。
+- [ ] MatePad 11.5″S 柔光版（HarmonyOS 5.x）与 Android 浏览器完成证书指纹核对和三轮配对。
+- [ ] 签名驱动提供独立副屏，主屏与副屏显示不同窗口。测试负坐标、混合 DPI、鼠标位置、锁屏和布局恢复。
+- [ ] 检查 NVENC、2800×1840 60 fps、长时间文字清晰度、延迟、发热和断线恢复。
+- [ ] 关闭 Wi-Fi 验证 USB，拔线后确认进程与映射释放。
+- [ ] 验证触控黑边排除及授权，DevEco Studio 编译鸿蒙入口。
 
-1. 在 Windows 11 复测 [主机程序](../windows/README.md)。
-2. 在 DevEco Studio 编译、签名并验证 [鸿蒙客户端](../harmonyos/README.md)。当前环境缺少 HarmonyOS SDK 和 Hvigor。
-3. 在同一 Wi-Fi 下用 MatePad 进行三轮连接、断开和重连，核对两端状态。Android 兼容性尚未验证。
-
-目前没有画面传输、虚拟显示器或 USB 支持。
-
-## 平板浏览器接收端
-
-在 feat/tablet-stream 上加入 HTTPS、WebSocket、测试图、按副屏坐标采集、触控开关和断线恢复。Linux Chromium 回环通过 JPEG、H.264 软件编码和 NVENC 不可用时的自动回退。仅代表合成测试图，尚未验证 Windows 和平板实机。此阶段不分发驱动。
-
-## Windows 独立兼容模式与 USB
-
-增加系统 GDI+ JPEG 编码、临时扩展与布局恢复、HDC/ADB 反向端口映射。使用 PowerShell 7.4.6 和模拟工具执行 python tests/usb.py，正常退出、主机报错清理和映射冲突保护通过。未连接真实 USB 设备。Windows 专属功能仅完成编译。
+尚未完成独立原生视频解码、驱动一体化安装、正式签名与开源许可选择。发布前不得把上述预览结果当成真机验收。

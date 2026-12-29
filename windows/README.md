@@ -1,12 +1,21 @@
-# Windows 主机握手原型
+# Windows 主机
 
-在仓库根目录使用 .NET 10 SDK 执行以下命令。
+安装 .NET 10 SDK，在仓库根目录执行以下命令。先使用回环地址测试，两端联调时改为本机 Wi-Fi 或 USB 网卡 IPv4。端口参数在画面模式下默认 47832。
 
 ~~~powershell
 dotnet build windows -warnaserror
-dotnet run --no-build --project windows -- 127.0.0.1 47831
+dotnet run --project windows -- list
+dotnet run --project windows -- screen 127.0.0.1 0 47832
 ~~~
 
-保持终端打开，在另一个终端执行 [测试](../tests/README.md)。Ctrl+C 停止。局域网联调时将回环地址替换为电脑的 Wi-Fi IPv4 地址，客户端连接同一地址和端口。仅限隔离测试网络，当前无认证和加密，不传输画面。
+无参数启动进入交互菜单。编号 0 是测试图，其他编号按 list 输出选择，主屏禁用。只有初始单屏布局才可使用 extend。命令末尾显式加 --touch 才允许触控，需先给出端口。运行时保持终端在前台可操作。
 
-最多同时接入 8 个连接。每个连接仅允许一条 hello，确认后等待断开，额外数据会关闭连接。
+默认路径是 HTTPS / WSS。真实共享需在电脑确认。Windows 无 FFmpeg 时改用内置 JPEG。驱动、屏幕布局、证书核对见 [上手指南](../docs/quickstart.md)。
+
+## 旧版纯握手诊断
+
+~~~powershell
+dotnet run --project windows -- 127.0.0.1 47831
+~~~
+
+该模式仅在隔离环境验证明文 JSON 握手，不支持视频。不要将视频请求发送到此端口。

@@ -1,4 +1,5 @@
 import { socket } from '@kit.NetworkKit';
+import { common } from '@kit.AbilityKit';
 import { display } from '@kit.ArkUI';
 import { hello, ReplyReader, validTarget } from '../Protocol';
 
@@ -6,13 +7,35 @@ import { hello, ReplyReader, validTarget } from '../Protocol';
 @Component
 struct Index {
   @State host: string = '';
-  @State port: string = '47831';
+  @State port: string = '47832';
+  @State diagnostic: boolean = false;
   @State status: string = '等待连接';
   @State busy: boolean = false;
   @State ready: boolean = false;
   @State size: string = '';
   private active: socket.TCPSocket | undefined = undefined;
   private timer: number = -1;
+
+  private async openViewer(): Promise<void> {
+    const host = this.host.trim();
+    const port = this.port.trim();
+    if (!validTarget(host, port)) {
+      this.status = '请检查电脑 IPv4 地址和端口';
+      return;
+    }
+    const url = 'https://' + host + ':' + port + '/';
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      await ctx.startAbility({
+        action: 'ohos.want.action.viewData',
+        entities: ['entity.system.browsable'],
+        uri: url
+      });
+      this.status = '已请求打开浏览器，请核对证书指纹后配对';
+    } catch {
+      this.status = '请使用系统浏览器打开 ' + url;
+    }
+  }
 
   private stop(reason: string): void {
     const previous = this.active;
@@ -88,22 +111,34 @@ struct Index {
     Column() {
       Column({ space: 16 }) {
         Text('ExtendScreen').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#152940')
-        Text('在同一 Wi-Fi 下连接 Windows 电脑').fontColor('#485D72')
+        Text(this.diagnostic ? '诊断连接 · 不传画面' : '通过 Wi-Fi 或 USB 连接 Windows 副屏').fontColor('#485D72')
         TextInput({ placeholder: '电脑 IPv4 地址', text: this.host })
           .enabled(!this.busy).onChange((value: string) => { this.host = value; })
         TextInput({ placeholder: '端口', text: this.port })
           .type(InputType.Number).enabled(!this.busy).onChange((value: string) => { this.port = value; })
-        Button(this.ready ? '断开连接' : (this.busy ? '取消' : '连接电脑'))
+        if (!this.diagnostic) {
+          Button('打开扩展屏').width('100%').backgroundColor('#006D63')
+            .onClick(() => { this.openViewer(); })
+          Button('使用 USB 地址').onClick(() => { this.host = '127.0.0.1'; })
+        } else {
+          Button(this.ready ? '断开连接' : (this.busy ? '取消' : '测试握手'))
           .width('100%').backgroundColor(this.busy ? '#42556C' : '#006D63')
           .onClick(() => {
             if (this.busy) this.stop('已断开');
             else this.start();
           })
+        }
         Text(this.status).fontColor(this.ready ? '#006D63' : '#354A61')
         if (this.ready) {
           Text('已上报屏幕尺寸  ' + this.size).fontSize(14).fontColor('#354A61')
         }
-        Text('测试版仅交换屏幕尺寸，不传输桌面。请使用可信网络。')
+        Button(this.diagnostic ? '返回扩展屏' : '进入握手诊断').enabled(!this.busy)
+          .onClick(() => {
+            this.diagnostic = !this.diagnostic;
+            this.port = this.diagnostic ? '47831' : '47832';
+            this.status = '等待连接';
+          })
+        Text('画面由系统浏览器播放。仅连接可信电脑，USB 地址需要电脑先建立端口映射。')
           .fontSize(13).fontColor('#52667A')
       }.width('92%').constraintSize({ maxWidth: 480 }).padding(28)
         .backgroundColor(Color.White).borderRadius(24)

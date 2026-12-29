@@ -1,5 +1,3 @@
 # 共享模块
 
-先共享协议和测试样例。待两端存在相同逻辑时再提取公共 C++ 实现，保持平台 API 隔离。
-
-当前仅有模块说明。参见 [开发进度](../docs/progress.md)。
+鸿蒙和 Android 共用 [浏览器接收端](../windows/Viewer/app.js) 和 [视频协议](../docs/protocol.md)。当前没有独立的 C++ 共享库。旧版握手测试使用鸿蒙 Protocol.ets。

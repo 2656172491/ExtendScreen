@@ -7,4 +7,5 @@
   </PropertyGroup>
   <ItemGroup><EmbeddedResource Include="Viewer/*" /></ItemGroup>
   <ItemGroup><PackageReference Include="System.Drawing.Common" Version="10.0.16" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="HostChecks" /></ItemGroup>
 </Project>

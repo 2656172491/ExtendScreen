@@ -83,7 +83,7 @@ function start(key) {
   ws.onclose = e => {
     if (s !== current) return;
     const errors = {4003:'配对码无效，请使用最新配对码',4004:'电脑拒绝了共享',4009:'已有设备正在连接'};
-    reset(errors[e.code] || '连接中断，请检查网络、显示器和编码器', !errors[e.code]);
+    reset(errors[e.code] || '连接中断，请检查网络、显示器和编码器', !errors[e.code] || e.code === 4009);
   };
   ws.onmessage = e => {
     if (s !== current) return;

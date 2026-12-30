@@ -10,3 +10,5 @@
 | Python、Node、PowerShell、Chromium | 开发测试使用，依赖见 tests/README.md | 不捆绑 |
 
 预览版代码和二进制尚未指定项目开源许可证。发布前需要维护者选定许可并复查依赖。第三方组件按各自许可证使用。
+
+图形界面随附 Windows Desktop Runtime 10 的 WPF 和 Windows Forms 托盘组件，许可见 notices 目录。

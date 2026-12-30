@@ -44,9 +44,9 @@ internal static class ScreenHost
                 Console.WriteLine($"{a.Address}   {nic.Name}");
     }
 
-    public static async Task<int> Run(string[] args)
+    public static async Task<int> Run(string[] args, HostPanel? panel = null, CancellationToken shutdown = default)
     {
-        Console.OutputEncoding = Encoding.UTF8;
+        if (panel == null) Console.OutputEncoding = Encoding.UTF8;
         Console.WriteLine(StreamStats.FastScale ? "实验模式 · FFmpeg 快速缩放" :
             StreamStats.Enabled ? "诊断模式 · 原版播放与缩放" : "原版播放 · 统计关闭");
         var monitors = Displays.List();
@@ -78,8 +78,13 @@ internal static class ScreenHost
             return 2;
         }
         var selected = index == 0 ? ScreenInfo.Pattern : monitors[index-1];
+        if (panel != null && selected != panel.Expected)
+            throw new InvalidOperationException("屏幕布局已变化，请刷新后重新选择。");
         if (selected.Primary) { Console.Error.WriteLine("不能共享主屏。请先在 Windows 设置中扩展桌面。"); return 2; }
         bool touch = (temporary || index != 0) && args.Length == 5;
+        pin = NewPin();
+        resume = null;
+        disconnectedAt = 0;
         using var cert = Certificate(addr);
         var builder = WebApplication.CreateSlimBuilder(Array.Empty<string>());
         builder.Logging.ClearProviders();
@@ -128,7 +133,7 @@ internal static class ScreenHost
             { ctx.Response.StatusCode = 403; return; }
             using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, app.Lifetime.ApplicationStopping);
-            try { await Session(ws, selected, temporary, touch, stop); }
+            try { await Session(ws, selected, temporary, touch, stop, panel, ctx.Connection.RemoteIpAddress?.ToString() ?? ""); }
             catch (EndOfStreamException) { Console.WriteLine("平板已断开"); }
             catch (Exception e)
             {
@@ -145,16 +150,17 @@ internal static class ScreenHost
         }).RequireRateLimiting("join");
         try
         {
-            await app.StartAsync();
+            await app.StartAsync(shutdown);
+            panel?.Ready(origin, cert.GetCertHashString(HashAlgorithmName.SHA256), pin);
             Console.WriteLine($"ExtendScreen   {(temporary ? "临时扩展" : index == 0 ? "测试图" : selected.ToString())}   触控 {(touch ? "开" : "关")}");
             Console.WriteLine(origin);
             Console.WriteLine($"TLS SHA256 {cert.GetCertHashString(HashAlgorithmName.SHA256)}");
             Console.WriteLine($"PIN {pin}");
             Console.WriteLine("请先在平板核对证书指纹。Ctrl+C 停止并撤销配对。");
-            await app.WaitForShutdownAsync();
+            await app.WaitForShutdownAsync(shutdown);
             return 0;
         }
-        catch (IOException e) { Console.Error.WriteLine(e.Message); return 1; }
+        catch (IOException e) when (panel == null) { Console.Error.WriteLine(e.Message); return 1; }
     }
 
     private static async Task<JsonElement> Read(WebSocket ws, CancellationToken token)
@@ -173,7 +179,7 @@ internal static class ScreenHost
         throw new InvalidDataException();
     }
 
-    private static async Task Session(WebSocket ws, ScreenInfo screen, bool temporary, bool touch, CancellationTokenSource stop)
+    private static async Task Session(WebSocket ws, ScreenInfo screen, bool temporary, bool touch, CancellationTokenSource stop, HostPanel? panel, string peer)
     {
         var token = stop.Token;
         stop.CancelAfter(8000);
@@ -198,12 +204,19 @@ internal static class ScreenHost
             stop.CancelAfter(Timeout.Infinite);
             if (temporary || screen != ScreenInfo.Pattern)
             {
-                while (Console.KeyAvailable) Console.ReadKey(true);
-                Console.WriteLine($"请求共享 {(temporary ? "临时副屏" : screen.ToString())}，触控 {(touch ? "开" : "关")}。30 秒内输入 Y 确认。");
                 using var wait = CancellationTokenSource.CreateLinkedTokenSource(token);
                 wait.CancelAfter(30000);
-                while (!Console.KeyAvailable) await Task.Delay(100, wait.Token);
-                if (Console.ReadKey(true).Key != ConsoleKey.Y)
+                string description = $"{peer}  ·  {(temporary ? "临时副屏" : screen.ToString())}  ·  触控 {(touch ? "开" : "关")}";
+                bool allowed;
+                if (panel != null) allowed = await panel.Confirm(description, wait.Token);
+                else
+                {
+                    while (Console.KeyAvailable) Console.ReadKey(true);
+                    Console.WriteLine($"请求共享 {description}。30 秒内输入 Y 确认。");
+                    while (!Console.KeyAvailable) await Task.Delay(100, wait.Token);
+                    allowed = Console.ReadKey(true).Key == ConsoleKey.Y;
+                }
+                if (!allowed || wait.IsCancellationRequested)
                 {
                     await ws.CloseOutputAsync((WebSocketCloseStatus)4004, "denied", token);
                     return;
@@ -213,13 +226,15 @@ internal static class ScreenHost
             {
                 resume = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 pin = NewPin();
+                panel?.NextPin(pin);
                 Console.WriteLine($"新设备配对 PIN {pin}");
             }
             await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { resume }), WebSocketMessageType.Text, true, token);
             using var desktop = temporary ? await TemporaryDesktop.Open(token) : null;
             if (desktop != null) screen = desktop.Monitor;
             disconnectedAt = 0;
-            var send = Capture.Stream(ws, screen, mode, width, fps, touch, token);
+            panel?.State("正在启动编码器");
+            var send = Capture.Stream(ws, screen, mode, width, fps, touch, token, panel);
             var input = Controls(ws, screen, touch, token);
             var monitor = Watch(screen, token);
             var ended = await Task.WhenAny(send, input, monitor);
@@ -228,7 +243,7 @@ internal static class ScreenHost
             try { await Task.WhenAll(send, input, monitor); }
             catch { await ended; throw; }
         }
-        finally { Single.Release(); }
+        finally { panel?.State("等待平板连接"); Single.Release(); }
     }
 
     private static async Task Watch(ScreenInfo screen, CancellationToken ct)

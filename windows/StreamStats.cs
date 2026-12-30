@@ -9,9 +9,9 @@ internal sealed class StreamStats : IDisposable
     private readonly CancellationTokenSource stop = new();
     private readonly Task report;
 
-    public StreamStats()
+    public StreamStats(HostPanel? panel = null)
     {
-        report = Enabled ? Report() : Task.CompletedTask;
+        report = Enabled ? Report(panel) : Task.CompletedTask;
     }
 
     public void Captured() => Interlocked.Increment(ref input);
@@ -39,7 +39,7 @@ internal sealed class StreamStats : IDisposable
         }
     }
 
-    private async Task Report()
+    private async Task Report(HostPanel? panel)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         var last = Stopwatch.GetTimestamp();
@@ -54,6 +54,7 @@ internal sealed class StreamStats : IDisposable
                 var b = Interlocked.Exchange(ref encoded, 0) / seconds;
                 var mbps = Interlocked.Exchange(ref bytes, 0) * 8e-6 / seconds;
                 var wait = Interlocked.Exchange(ref slowest, 0);
+                panel?.Update(new(a, b, mbps, wait));
                 Console.WriteLine($"采集 {a:F1} fps | 编码 {b:F1} fps | 发送 {mbps:F2} Mbps | 最长写入 {wait} ms");
             }
         }

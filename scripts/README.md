@@ -11,3 +11,5 @@
 ~~~
 
 正常和异常退出均尝试清理本次映射。拔线或强制关闭窗口后，请手动核对设备映射。工具与设备兼容性需实测。
+
+桌面预览包同时发布 desktop 和 windows 两个自包含程序，命令行脚本继续调用 ExtendScreen.Host.exe，图形界面入口为 ExtendScreen.exe。

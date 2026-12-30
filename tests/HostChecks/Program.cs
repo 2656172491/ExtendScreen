@@ -27,3 +27,40 @@ Environment.SetEnvironmentVariable("EXTENDSCREEN_SCALE", "fast");
 var fast = Capture.Command(left, 1400, 920, 30, "h264_nvenc");
 Check(fast.ArgumentList.SequenceEqual(diagnostic.ArgumentList.Select(a => a.Replace("lanczos", "fast_bilinear"))), "scale only");
 Console.WriteLine("Host checks passed");
+
+// Reuse the same port and process as the desktop start/stop buttons do.
+var probe = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+probe.Start();
+var localPort = ((System.Net.IPEndPoint)probe.LocalEndpoint).Port;
+probe.Stop();
+Environment.SetEnvironmentVariable("EXTENDSCREEN_STATS", null);
+Environment.SetEnvironmentVariable("EXTENDSCREEN_SCALE", null);
+string? previous = null;
+for (int cycle = 0; cycle < 2; ++cycle)
+{
+    using var quit = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+    var ready = new TaskCompletionSource<(string Url, string Hash, string Pin)>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var panel = new HostPanel {
+        Expected = ScreenInfo.Pattern,
+        Ready = (url, hash, pin) => ready.SetResult((url,hash,pin)),
+        State = _ => {}, NextPin = _ => {}, Update = _ => {},
+        Confirm = (_, _) => Task.FromResult(false)
+    };
+    var host = ScreenHost.Run(["screen","127.0.0.1","0",localPort.ToString()], panel, quit.Token);
+    try
+    {
+        var info = await ready.Task.WaitAsync(quit.Token);
+        Check(info.Pin.Length == 12 && info.Pin != previous, "new pairing");
+        previous = info.Pin;
+        using var handler = new HttpClientHandler {
+            ServerCertificateCustomValidationCallback = (_, cert, _, _) =>
+                cert?.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256) == info.Hash
+        };
+        using var client = new HttpClient(handler);
+        Check((await client.GetStringAsync(info.Url, quit.Token)).Contains("ExtendScreen"), "viewer page");
+        Check((await client.GetStringAsync(info.Url+"/app.js", quit.Token)).Contains("movieReader"), "viewer script");
+    }
+    finally { quit.Cancel(); }
+    Check(await host.WaitAsync(TimeSpan.FromSeconds(10)) == 0, "panel shutdown");
+}
+Console.WriteLine("Desktop restart checks passed");

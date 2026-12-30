@@ -31,3 +31,7 @@
 ## 原版恢复与主机诊断
 
 低延迟版的真机反馈为 Wi-Fi 下统计归零，原因待确认。默认浏览器资源已与原预览版逐文件核对。dotnet build windows -warnaserror、dotnet run --project tests/HostChecks 和两种模式的 python tests/viewer.py 均通过。Linux Chromium 回环用 libx264 验证，诊断输出随动态测试图更新。尚需验证 Windows NVENC 与 MatePad。先对照原版和诊断模式，再按需对照快速缩放。
+
+## Windows 桌面控制面板预览
+
+已加入地址选择、屏幕刷新、配对指纹、主机授权、两秒采样、最近 30 秒统计复制、托盘和偏好保存。dotnet build desktop -r win-x64 -warnaserror 交叉编译通过。dotnet run --project tests/HostChecks 验证相同端口连续启停两次、配对码轮换和页面读取。python tests/viewer.py 通过。python tests/session.py 首次在重连步骤超时，单独复跑通过，尚未确认超时原因。见 [桌面验收清单](../desktop/README.md)。Windows 实机界面、NVENC 和平板拖动延迟未验证。

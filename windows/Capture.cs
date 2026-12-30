@@ -54,13 +54,13 @@ internal static class Capture
     }
 
     public static async Task Stream(WebSocket ws, ScreenInfo source, string mode, int maxWidth, int fps,
-        bool touch, CancellationToken token)
+        bool touch, CancellationToken token, HostPanel? panel = null)
     {
         int width = Math.Min(maxWidth, source.Width) & ~1;
         int height = (int)Math.Round(source.Height * (double)width / source.Width / 2) * 2;
         if (OperatingSystem.IsWindows() && (mode == "jpeg" || FindFfmpeg() is null))
         {
-            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token);
+            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token, panel);
             return;
         }
         if (mode == "jpeg") fps = Math.Min(15, fps);
@@ -71,7 +71,7 @@ internal static class Capture
         {
             token.ThrowIfCancellationRequested();
             if (!Displays.Available(source)) throw new IOException("副屏布局已变化");
-            using var stats = new StreamStats();
+            using var stats = new StreamStats(panel);
             using var process = Process.Start(Command(source, width, height, fps, encoder))!;
             var drain = StreamStats.Enabled ? stats.Drain(process.StandardError) : Task.CompletedTask;
             try
@@ -88,6 +88,7 @@ internal static class Capture
                     if (!started)
                     {
                         started = true;
+                        panel?.State($"共享中  ·  {encoder}  ·  {width}×{height}");
                         Console.WriteLine($"已开始 {encoder}  {width}×{height}  {fps} fps");
                         await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { encoder, width, height, fps, touch }),
                             WebSocketMessageType.Text, true, limit.Token);
@@ -107,7 +108,7 @@ internal static class Capture
         }
         if (OperatingSystem.IsWindows() && ws.State == WebSocketState.Open && !token.IsCancellationRequested)
         {
-            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token);
+            await WindowsJpeg.Stream(ws, source, width, height, fps, touch, token, panel);
             return;
         }
         throw new IOException("编码器已退出，请检查 FFmpeg 或切换兼容模式");

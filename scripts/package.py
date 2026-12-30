@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 root = Path(__file__).resolve().parents[1]
 output = root / 'artifacts'
 output.mkdir(exist_ok=True)
-archive = output / 'ExtendScreen-Win11-x64-stable-stats.zip'
+archive = output / 'ExtendScreen-Win11-x64-desktop-preview.zip'
 with TemporaryDirectory() as path:
     subprocess.run(['dotnet', 'publish', 'windows', '--configuration', 'Release',
                     '--runtime', 'win-x64', '--self-contained', 'true', '-o', path,
@@ -17,9 +17,22 @@ with TemporaryDirectory() as path:
                     '-p:DebugType=None', '-warnaserror'], cwd=root, check=True)
     assets = json.loads((root/'windows/obj/project.assets.json').read_text(encoding='utf-8-sig'))
     folders = [Path(p) for p in assets['packageFolders']]
+    gui = Path(path)/'ui'
+    subprocess.run(['dotnet', 'publish', 'desktop', '--configuration', 'Release',
+                    '--runtime', 'win-x64', '--self-contained', 'true', '-o', str(gui),
+                    '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true',
+                    '-p:DebugType=None', '-warnaserror'], cwd=root, check=True)
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED, compresslevel=5) as z:
         exe = Path(path)/'ExtendScreen.Host.exe'
         z.write(exe, exe.name)
+        z.write(gui/'ExtendScreen.exe','ExtendScreen.exe')
+        desktop_assets = json.loads((root/'desktop/obj/project.assets.json').read_text(encoding='utf-8-sig'))
+        framework = next(iter(desktop_assets['project']['frameworks'].values()))
+        runtime = next(d for d in framework['downloadDependencies']
+                       if d['name'].lower() == 'microsoft.windowsdesktop.app.runtime.win-x64')
+        runtime_path = runtime['name'].lower()+'/'+runtime['version'].strip('[]').split(',')[0]
+        license_file = next(f/runtime_path/'LICENSE' for f in folders if (f/runtime_path/'LICENSE').exists())
+        z.write(license_file, 'notices/'+runtime_path+'/LICENSE')
         for name, scale in [('Diagnostics', 'original'), ('Experiment-FastScale', 'fast')]:
             command = ('@echo off\r\nsetlocal\r\nset "EXTENDSCREEN_STATS=1"\r\n'
                        f'set "EXTENDSCREEN_SCALE={scale}"\r\n'
@@ -44,5 +57,6 @@ with TemporaryDirectory() as path:
                 z.write(item, 'notices/'+package+'/'+item.name)
 with ZipFile(archive) as z:
     assert z.testzip() is None
+    assert z.read('ExtendScreen.exe')[:2] == b'MZ'
     assert z.read('ExtendScreen.Host.exe')[:2] == b'MZ'
 print(archive.name, hashlib.sha256(archive.read_bytes()).hexdigest())

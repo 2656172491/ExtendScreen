@@ -52,10 +52,10 @@ internal static class WindowsJpeg
     }
 
     public static async Task Stream(WebSocket ws, ScreenInfo source, int width, int height, int fps, bool touch,
-        CancellationToken ct)
+        CancellationToken ct, HostPanel? panel = null)
     {
         fps = Math.Min(fps, 15);
-        using var stats = new StreamStats();
+        using var stats = new StreamStats(panel);
         using var raw = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb);
         using var output = new Bitmap(width, height, PixelFormat.Format24bppRgb);
         using var drawing = Graphics.FromImage(raw);
@@ -65,6 +65,7 @@ internal static class WindowsJpeg
         using var data = new MemoryStream();
         var clock = Stopwatch.StartNew();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1d / fps));
+        panel?.State($"共享中  ·  JPEG  ·  {width}×{height}");
         Console.WriteLine($"Windows JPEG  {width}×{height}  {fps} fps");
         await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { encoder = "mjpeg", width, height, fps, touch }),
             WebSocketMessageType.Text, true, ct);

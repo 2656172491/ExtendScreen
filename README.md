@@ -6,7 +6,7 @@
 
 ## 第一次运行
 
-详细操作见 [快速上手](docs/quickstart.md)。Windows 11 x64 预览包可解压运行。源码可用 .NET 10 SDK 启动。
+详细操作见 [快速上手](docs/quickstart.md)。Windows 11 x64 预览包解压后双击 ExtendScreen.exe 打开图形界面。ExtendScreen.Host.exe 保留命令行模式。源码可用 .NET 10 SDK 启动。
 
 ~~~powershell
 git clone -b dev https://github.com/2656172491/ExtendScreen.git

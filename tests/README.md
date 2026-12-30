@@ -31,4 +31,4 @@ python tests/usb.py
 - viewer.py 使用独立浏览器环境接收动态测试图，测试错误 PIN、旧码失效、画面更新与视频持续播放。浏览器需支持 H.264，可通过 CHROMIUM 指定本机可执行文件。只在隔离测试进程中容许临时证书；正式客户端不应绕开证书核对。
 - usb.py 在类 Unix 环境使用 pwsh 和临时模拟命令，检查转发参数、冲突保护、清理流程，不代表硬件可用。
 
-在 Node.js 下运行 node tests/fragments.mjs，检查 MP4 分片跨消息拆分、合并及长度上限。viewer.py 的逐帧测试需要启用 WebCodecs AVC 的 Chromium。
+默认模式运行一次 viewer.py，再设置 EXTENDSCREEN_STATS=1 运行一次。检查 H.264 播放和主机统计均持续更新。HostChecks 在未设置实验环境变量时运行，检查默认参数和快速缩放的差异。

@@ -55,6 +55,7 @@ internal static class WindowsJpeg
         CancellationToken ct)
     {
         fps = Math.Min(fps, 15);
+        using var stats = new StreamStats();
         using var raw = new Bitmap(source.Width, source.Height, PixelFormat.Format24bppRgb);
         using var output = new Bitmap(width, height, PixelFormat.Format24bppRgb);
         using var drawing = Graphics.FromImage(raw);
@@ -71,6 +72,7 @@ internal static class WindowsJpeg
         {
             ct.ThrowIfCancellationRequested();
             Draw(source, drawing, font, clock.ElapsedMilliseconds);
+            stats.Captured();
             data.SetLength(0);
             if (width == raw.Width && height == raw.Height) raw.Save(data, ImageFormat.Jpeg);
             else
@@ -78,9 +80,12 @@ internal static class WindowsJpeg
                 target.DrawImage(raw, new Rectangle(0, 0, width, height));
                 output.Save(data, ImageFormat.Jpeg);
             }
+            stats.Encoded();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadline.CancelAfter(5000);
+            long start = Stopwatch.GetTimestamp();
             await ws.SendAsync(data.GetBuffer().AsMemory(0, (int)data.Length), WebSocketMessageType.Binary, true, deadline.Token);
+            stats.Sent((int)data.Length, start);
         } while (await timer.WaitForNextTickAsync(ct));
     }
 }

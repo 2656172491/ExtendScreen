@@ -47,6 +47,8 @@ internal static class ScreenHost
     public static async Task<int> Run(string[] args)
     {
         Console.OutputEncoding = Encoding.UTF8;
+        Console.WriteLine(StreamStats.FastScale ? "实验模式 · FFmpeg 快速缩放" :
+            StreamStats.Enabled ? "诊断模式 · 原版播放与缩放" : "原版播放 · 统计关闭");
         var monitors = Displays.List();
         if (args.Length == 0 || args[0] == "list")
         {

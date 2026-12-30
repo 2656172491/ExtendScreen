@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 root = Path(__file__).resolve().parents[1]
 output = root / 'artifacts'
 output.mkdir(exist_ok=True)
-archive = output / 'ExtendScreen-Win11-x64-lowlatency.zip'
+archive = output / 'ExtendScreen-Win11-x64-stable-stats.zip'
 with TemporaryDirectory() as path:
     subprocess.run(['dotnet', 'publish', 'windows', '--configuration', 'Release',
                     '--runtime', 'win-x64', '--self-contained', 'true', '-o', path,
@@ -20,6 +20,11 @@ with TemporaryDirectory() as path:
     with ZipFile(archive, 'w', compression=ZIP_DEFLATED, compresslevel=5) as z:
         exe = Path(path)/'ExtendScreen.Host.exe'
         z.write(exe, exe.name)
+        for name, scale in [('Diagnostics', 'original'), ('Experiment-FastScale', 'fast')]:
+            command = ('@echo off\r\nsetlocal\r\nset "EXTENDSCREEN_STATS=1"\r\n'
+                       f'set "EXTENDSCREEN_SCALE={scale}"\r\n'
+                       '"%~dp0ExtendScreen.Host.exe"\r\npause\r\n')
+            z.writestr(name+'.cmd', command)
         for name in ['scripts/usb.ps1', 'docs/quickstart.md', 'docs/dependencies.md', 'driver/README.md']:
             z.write(root/name, name)
         z.writestr('START-HERE.txt', b'\xef\xbb\xbf' + (root/'docs/quickstart.md').read_bytes())

@@ -27,3 +27,7 @@
 用户报告旧版测试图在 RTX 3060 与 MatePad 上可使用 NVENC，1400×920、30 fps、约 4.5 Mbps。实际拖动时约 21 fps，体感延迟超过一秒。
 
 本次执行 dotnet build windows -warnaserror、dotnet run --project tests/HostChecks、node tests/fragments.mjs 和 python tests/viewer.py。Linux Chromium 合成源下 H.264 逐帧及标准模式均观察到收到 30、显示 30 fps。未在 Windows、NVENC 或 MatePad 上测试新包。需按快速上手指南对比两种播放方式，并分别记录接收与显示帧率。
+
+## 原版恢复与主机诊断
+
+低延迟版的真机反馈为 Wi-Fi 下统计归零，原因待确认。默认浏览器资源已与原预览版逐文件核对。dotnet build windows -warnaserror、dotnet run --project tests/HostChecks 和两种模式的 python tests/viewer.py 均通过。Linux Chromium 回环用 libx264 验证，诊断输出随动态测试图更新。尚需验证 Windows NVENC 与 MatePad。先对照原版和诊断模式，再按需对照快速缩放。

@@ -22,26 +22,29 @@ internal static class Capture
         var exe = FindFfmpeg() ?? throw new FileNotFoundException("需要 FFmpeg");
         var p = new ProcessStartInfo(exe)
         {
-            UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = StreamStats.Enabled, CreateNoWindow = true
         };
         void Add(params string[] args) { foreach (var a in args) p.ArgumentList.Add(a); }
-        Add("-nostdin", "-hide_banner", "-loglevel", "error", "-filter_threads", "2");
+        Add("-nostdin", "-hide_banner", "-loglevel", StreamStats.Enabled ? "info" : "error", "-filter_threads", "2");
         if (source == ScreenInfo.Pattern)
             Add("-re", "-f", "lavfi", "-i", $"testsrc2=size={source.Width}x{source.Height}:rate={rate}");
         else
-            Add("-f", "gdigrab", "-probesize", "32", "-analyzeduration", "1", "-draw_mouse", "1", "-framerate", rate.ToString(),
+            Add("-f", "gdigrab", "-draw_mouse", "1", "-framerate", rate.ToString(),
                 "-offset_x", source.X.ToString(), "-offset_y", source.Y.ToString(),
                 "-video_size", $"{source.Width}x{source.Height}", "-i", "desktop");
-        Add("-an", "-vf", $"scale={width}:{height}:flags=fast_bilinear,setsar=1");
+        string scale = StreamStats.FastScale ? "fast_bilinear" : "lanczos";
+        string probe = StreamStats.Enabled ? "showinfo@capture=checksum=0," : "";
+        Add("-an", "-vf", $"{probe}scale={width}:{height}:flags={scale},setsar=1");
+        if (StreamStats.Enabled) Add("-nostats", "-stats_enc_post", "pipe:2", "-stats_enc_post_fmt", "ESpacket:{n}");
         if (encoder == "mjpeg")
             Add("-c:v", "mjpeg", "-q:v", "4", "-threads", "2", "-pix_fmt", "yuvj420p", "-f", "image2pipe");
         else
         {
             int kbps = Math.Clamp(width * height / 1000 * rate / 9, 3000, 42000);
             Add("-pix_fmt", "yuv420p", "-c:v", encoder, "-profile:v", "main", "-bf", "0",
-                "-g", Math.Max(1,rate/2).ToString(), "-b:v", $"{kbps}k", "-maxrate", $"{kbps}k", "-bufsize", $"{kbps / 2}k");
+                "-g", rate.ToString(), "-b:v", $"{kbps}k", "-maxrate", $"{kbps}k", "-bufsize", $"{kbps / 2}k");
             if (encoder == "h264_nvenc")
-                Add("-preset", "p2", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-rc-lookahead", "0", "-delay", "0");
+                Add("-preset", "p2", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-rc-lookahead", "0");
             else
                 Add("-preset", "ultrafast", "-tune", "zerolatency", "-threads", "4");
             Add("-movflags", "+empty_moov+default_base_moof+frag_every_frame", "-f", "mp4");
@@ -68,7 +71,9 @@ internal static class Capture
         {
             token.ThrowIfCancellationRequested();
             if (!Displays.Available(source)) throw new IOException("副屏布局已变化");
+            using var stats = new StreamStats();
             using var process = Process.Start(Command(source, width, height, fps, encoder))!;
+            var drain = StreamStats.Enabled ? stats.Drain(process.StandardError) : Task.CompletedTask;
             try
             {
                 var output = process.StandardOutput.BaseStream;
@@ -87,7 +92,9 @@ internal static class Capture
                         await ws.SendAsync(JsonSerializer.SerializeToUtf8Bytes(new { encoder, width, height, fps, touch }),
                             WebSocketMessageType.Text, true, limit.Token);
                     }
+                    var start = Stopwatch.GetTimestamp();
                     await ws.SendAsync(buffer.AsMemory(0, n), WebSocketMessageType.Binary, true, limit.Token);
+                    stats.Sent(n, start);
                 }
                 if (started) throw new IOException("视频流中断");
             }
@@ -95,6 +102,7 @@ internal static class Capture
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
                 await process.WaitForExitAsync();
+                await drain;
             }
         }
         if (OperatingSystem.IsWindows() && ws.State == WebSocketState.Open && !token.IsCancellationRequested)

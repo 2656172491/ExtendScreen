@@ -12,8 +12,12 @@
 
 ## 平板
 
-鸿蒙和 Android 浏览器访问同一页面。H.264 优先通过 WebCodecs 逐帧解码，待解队列达到 6 帧时丢弃积压并等待下一 IDR。每次绘制只使用最新帧。标准模式使用 MediaSource，缓冲超过 110 ms 时轻微加速，超过 200 ms 时尝试跳到距末尾 65 ms 的位置。JPEG 使用 createImageBitmap，解码忙时仅保留最新待解帧。页面显示播放帧率和接收码率，没有测量端到端输入延迟。
+鸿蒙和 Android 浏览器访问同一页面。H.264 播放依赖 MediaSource，缓冲滞后超过 380 ms 时尝试追赶。JPEG 使用 createImageBitmap，解码忙时仅保留最新待解帧。页面显示播放帧率和接收码率，没有测量端到端输入延迟。
 
 ## 边界
 
 USB 复用相同网络协议，经设备网络共享或 hdc / adb 端口映射。Native AVCodec、MediaCodec、独立驱动与 D3D11 零拷贝仍为后续方向。退回桌面、锁屏、混合 DPI 和设备断电需要实测。
+
+## 可选主机统计
+
+诊断启动器开启 EXTENDSCREEN_STATS=1，FFmpeg 在缩放前通过 showinfo 计数，编码输出通过 stats_enc_post 计数。内置 Windows JPEG 直接在采集与编码后计数。主机按两秒窗口统计写入码率及最长写入时间，无需向平板发送额外控制帧。快速缩放实验另设 EXTENDSCREEN_SCALE=fast，不改变播放器。

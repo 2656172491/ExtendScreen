@@ -43,7 +43,6 @@ try:
         page.get_by_text("配对码无效", exact=False).wait_for()
         for mode in ('jpeg', 'cpu', 'auto'):
             page.select_option('#mode', mode)
-            page.select_option('#playback', 'mse' if mode == 'cpu' else 'direct')
             page.fill('#pin', pin)
             page.click('#join')
             try:
@@ -52,13 +51,7 @@ try:
                 print(mode, page.text_content('#stats'))
                 assert page.is_visible('#stage')
                 assert re.search(r'[1-9]\d* fps', page.text_content('#stats'))
-                assert '收到 ' in page.text_content('#stats')
-                if mode == 'auto':
-                    assert '逐帧' in page.text_content('#stats')
-                    page.wait_for_timeout(2600)
-                    assert page.is_visible('canvas')
-                    assert re.search(r'显示 [1-9]\d* fps', page.text_content('#stats'))
-                elif mode == 'cpu':
+                if mode != 'jpeg':
                     page.wait_for_timeout(5800)
                     assert page.eval_on_selector("video", "el => el.currentTime") > 6
                 else:

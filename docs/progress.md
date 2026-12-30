@@ -21,3 +21,9 @@
 - [ ] 验证触控黑边排除及授权，DevEco Studio 编译鸿蒙入口。
 
 尚未完成独立原生视频解码、驱动一体化安装、正式签名与开源许可选择。发布前不得把上述预览结果当成真机验收。
+
+## 低延迟预览
+
+用户报告旧版测试图在 RTX 3060 与 MatePad 上可使用 NVENC，1400×920、30 fps、约 4.5 Mbps。实际拖动时约 21 fps，体感延迟超过一秒。
+
+本次执行 dotnet build windows -warnaserror、dotnet run --project tests/HostChecks、node tests/fragments.mjs 和 python tests/viewer.py。Linux Chromium 合成源下 H.264 逐帧及标准模式均观察到收到 30、显示 30 fps。未在 Windows、NVENC 或 MatePad 上测试新包。需按快速上手指南对比两种播放方式，并分别记录接收与显示帧率。

@@ -9,7 +9,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 root = Path(__file__).resolve().parents[1]
 output = root / 'artifacts'
 output.mkdir(exist_ok=True)
-archive = output / 'ExtendScreen-Win11-x64-preview.zip'
+archive = output / 'ExtendScreen-Win11-x64-lowlatency.zip'
 with TemporaryDirectory() as path:
     subprocess.run(['dotnet', 'publish', 'windows', '--configuration', 'Release',
                     '--runtime', 'win-x64', '--self-contained', 'true', '-o', path,

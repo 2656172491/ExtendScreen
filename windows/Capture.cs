@@ -29,19 +29,19 @@ internal static class Capture
         if (source == ScreenInfo.Pattern)
             Add("-re", "-f", "lavfi", "-i", $"testsrc2=size={source.Width}x{source.Height}:rate={rate}");
         else
-            Add("-f", "gdigrab", "-draw_mouse", "1", "-framerate", rate.ToString(),
+            Add("-f", "gdigrab", "-probesize", "32", "-analyzeduration", "1", "-draw_mouse", "1", "-framerate", rate.ToString(),
                 "-offset_x", source.X.ToString(), "-offset_y", source.Y.ToString(),
                 "-video_size", $"{source.Width}x{source.Height}", "-i", "desktop");
-        Add("-an", "-vf", $"scale={width}:{height}:flags=lanczos,setsar=1");
+        Add("-an", "-vf", $"scale={width}:{height}:flags=fast_bilinear,setsar=1");
         if (encoder == "mjpeg")
             Add("-c:v", "mjpeg", "-q:v", "4", "-threads", "2", "-pix_fmt", "yuvj420p", "-f", "image2pipe");
         else
         {
             int kbps = Math.Clamp(width * height / 1000 * rate / 9, 3000, 42000);
             Add("-pix_fmt", "yuv420p", "-c:v", encoder, "-profile:v", "main", "-bf", "0",
-                "-g", rate.ToString(), "-b:v", $"{kbps}k", "-maxrate", $"{kbps}k", "-bufsize", $"{kbps / 2}k");
+                "-g", Math.Max(1,rate/2).ToString(), "-b:v", $"{kbps}k", "-maxrate", $"{kbps}k", "-bufsize", $"{kbps / 2}k");
             if (encoder == "h264_nvenc")
-                Add("-preset", "p2", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-rc-lookahead", "0");
+                Add("-preset", "p2", "-tune", "ull", "-rc", "cbr", "-zerolatency", "1", "-rc-lookahead", "0", "-delay", "0");
             else
                 Add("-preset", "ultrafast", "-tune", "zerolatency", "-threads", "4");
             Add("-movflags", "+empty_moov+default_base_moof+frag_every_frame", "-f", "mp4");

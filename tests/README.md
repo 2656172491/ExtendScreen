@@ -30,3 +30,5 @@ python tests/usb.py
 - session.py 只连接测试进程的回环端口，检查来源、消息大小、独占、权限及恢复。
 - viewer.py 使用独立浏览器环境接收动态测试图，测试错误 PIN、旧码失效、画面更新与视频持续播放。浏览器需支持 H.264，可通过 CHROMIUM 指定本机可执行文件。只在隔离测试进程中容许临时证书；正式客户端不应绕开证书核对。
 - usb.py 在类 Unix 环境使用 pwsh 和临时模拟命令，检查转发参数、冲突保护、清理流程，不代表硬件可用。
+
+在 Node.js 下运行 node tests/fragments.mjs，检查 MP4 分片跨消息拆分、合并及长度上限。viewer.py 的逐帧测试需要启用 WebCodecs AVC 的 Chromium。

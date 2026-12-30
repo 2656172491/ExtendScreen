@@ -34,10 +34,14 @@ function reset(reason, reconnect = false) {
     clearInterval(old.stats);
     clearTimeout(old.timeout);
     old.ws.close();
+    if (old.paint) cancelAnimationFrame(old.paint);
+    old.latest?.close();
+    if (old.decoder && old.decoder.state !== 'closed') old.decoder.close();
     if (old.url) URL.revokeObjectURL(old.url);
   }
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   wake?.release().catch(() => {});
+  video.playbackRate = 1;
   video.pause();
   video.removeAttribute('src');
   video.load();
@@ -63,7 +67,8 @@ form.onsubmit = event => {
   config = {mode: $('#mode').value, width: Number($('#width').value), fps: Number($('#fps').value)};
   const pin = $('#pin').value;
   $('#pin').value = '';
-  if (config.mode !== 'jpeg' && !window.MediaSource) {
+  config.direct = $('#playback').value === 'direct' && !!window.VideoDecoder && !!window.EncodedVideoChunk;
+  if (config.mode !== 'jpeg' && !config.direct && !window.MediaSource) {
     $('#mode').value = 'jpeg';
     statusText('浏览器不支持视频流，已选择兼容模式，请重新配对。');
     return;
@@ -76,7 +81,7 @@ function start(key) {
   $('#cancel').hidden = false;
   statusText('正在连接，分享副屏时请在电脑上按 Y 确认。');
   const ws = new WebSocket('wss://' + location.host + '/view');
-  const s = current = {ws, bytes:0, frames:0, last:0, shown:false};
+  const s = current = {ws, bytes:0, frames:0, received:0, last:0, shown:false};
   ws.binaryType = 'arraybuffer';
   s.timeout = setTimeout(() => { if (current === s) reset('连接超时，请检查电脑并重新配对。'); }, 42000);
   ws.onopen = () => { if (s === current) ws.send(JSON.stringify({...config, key})); };
@@ -101,9 +106,16 @@ function start(key) {
         }
         s.info = msg;
         s.jpeg = msg.encoder === 'mjpeg';
-        canvas.hidden = !s.jpeg;
-        video.hidden = s.jpeg;
-        s.feed = s.jpeg ? jpegReader(s) : movieReader(s);
+        s.direct = !s.jpeg && config.direct;
+        canvas.hidden = !(s.jpeg || s.direct);
+        video.hidden = !canvas.hidden;
+        if (s.jpeg) s.feed = jpegReader(s);
+        else if (s.direct) s.feed = directReader(s);
+        else {
+          const count = fragments(s, () => {}, () => {});
+          const movie = movieReader(s);
+          s.feed = data => { count(data); movie(data); };
+        }
         return;
       }
       s.bytes += e.data.byteLength;
@@ -121,16 +133,25 @@ function show(s) {
   tools(true);
   preventSleep();
   const info = s.info;
-  const title = info.width + '×' + info.height + ' · ' + info.encoder + (info.touch ? ' · 可触控' : '');
+  const title = info.width + '×' + info.height + ' · ' + info.encoder + (s.jpeg ? '' : s.direct ? ' · 逐帧' : ' · 标准') + (info.touch ? ' · 可触控' : '');
   $('#stats').textContent = title;
   let time = performance.now(), idle = 0, stable = 0;
   s.bytes = 0;
-  const count = () => s.jpeg ? s.frames : video.getVideoPlaybackQuality?.().totalVideoFrames;
+  let previous = s.received;
+  const count = () => {
+    if (s.jpeg || s.direct) return s.frames;
+    const q = video.getVideoPlaybackQuality?.();
+    return q ? q.totalVideoFrames-q.droppedVideoFrames : undefined;
+  };
   s.last = count();
   s.stats = setInterval(() => {
     const now = performance.now(), elapsed = now - time, frames = count();
-    const fps = frames === undefined ? '' : ' · ' + Math.round((frames-s.last)*1000/elapsed) + ' fps';
-    $('#stats').textContent = title + fps + ' · ' + (s.bytes*0.008/elapsed).toFixed(1) + ' Mbps';
+    const fps = frames === undefined ? '' : ' · 显示 ' + Math.round((frames-s.last)*1000/elapsed) + ' fps';
+    const received = ' · 收到 ' + Math.round((s.received-previous)*1000/elapsed);
+    previous = s.received;
+    const depth = s.direct ? ' · 待解 ' + s.decoder.decodeQueueSize : s.jpeg ? '' :
+      ' · 缓冲 ' + Math.round((s.lag || 0)*1000) + ' ms';
+    $('#stats').textContent = title + received + fps + depth + ' · ' + (s.bytes*0.008/elapsed).toFixed(1) + ' Mbps';
     idle = s.bytes ? 0 : idle + 1;
     if (++stable > 10) retries = 0;
     time = now;
@@ -138,6 +159,117 @@ function show(s) {
     s.bytes = 0;
     if (idle >= 7) reset('数据中断', true);
   }, 1000);
+}
+
+// The host sends one AVC sample per MP4 fragment, no B frames or audio.
+// Reassemble boxes independently of WebSocket packet boundaries.
+function fragments(s, onConfig, onFrame) {
+  const header = new Uint8Array(8);
+  let box, used = 0, size = 0;
+  function complete() {
+    const type = String.fromCharCode(...header.subarray(4));
+    if (type === 'moov') {
+      const view = new DataView(box.buffer);
+      for (let i=4; i+9 < size; i++) {
+        if (view.getUint32(i) !== 0x61766343 || box[i+4] !== 1) continue;
+        const end = i-4 + view.getUint32(i-4);
+        if (end > size || end < i+11) continue;
+        onConfig(box.slice(i+4,end));
+        return;
+      }
+      throw Error('missing AVC configuration');
+    }
+    if (type === 'mdat') {
+      s.received++;
+      onFrame(box.subarray(8));
+    }
+  }
+  return data => {
+    let start = 0;
+    while (start < data.length) {
+      if (used < 8) {
+        const take = Math.min(8-used, data.length-start);
+        header.set(data.subarray(start,start+take),used);
+        used += take;
+        start += take;
+        if (used < 8) return;
+        size = new DataView(header.buffer).getUint32(0);
+        if (size < 8 || size > 16777216) throw Error('invalid fragment size');
+        box = new Uint8Array(size);
+        box.set(header);
+      }
+      const take = Math.min(size-used,data.length-start);
+      box.set(data.subarray(start,start+take),used);
+      start += take;
+      used += take;
+      if (used === size) {
+        complete();
+        box = null;
+        used = 0;
+      }
+    }
+  };
+}
+
+function directReader(s) {
+  const ctx = canvas.getContext('2d', {alpha:false, desynchronized:true});
+  canvas.width = s.info.width;
+  canvas.height = s.info.height;
+  let config, lengthBytes, needKey = true, serial = 0;
+  const fail = () => {
+    if (s !== current) return;
+    $('#playback').value = 'mse';
+    reset('当前设备无法逐帧解码，已切换到标准播放。请使用最新 PIN。');
+  };
+  const decoder = s.decoder = new VideoDecoder({
+    error:fail,
+    output:frame => {
+      try {
+        if (s !== current) return;
+        s.latest?.close();
+        s.latest = frame;
+        if (!s.paint) s.paint = requestAnimationFrame(() => {
+          s.paint = 0;
+          const newest = s.latest;
+          s.latest = null;
+          try {
+            if (s !== current) return;
+            ctx.drawImage(newest,0,0,canvas.width,canvas.height);
+            s.frames++;
+            show(s);
+          } catch { fail(); }
+          finally { newest.close(); }
+        });
+      } finally { if (s !== current) frame.close(); }
+    }
+  });
+  return fragments(s, description => {
+    lengthBytes = (description[4] & 3)+1;
+    const profile = Array.from(description.slice(1,4), n => n.toString(16).padStart(2,'0')).join('');
+    config = {codec:'avc1.'+profile,description,optimizeForLatency:true};
+    decoder.configure(config);
+  }, data => {
+    if (!config) throw Error('missing config');
+    let key = false;
+    for (let i=0; i<data.length;) {
+      if (i+lengthBytes >= data.length) throw Error('short NAL');
+      let n=0;
+      for (let j=0; j<lengthBytes; j++) n=n*256+data[i++];
+      if (!n || i+n > data.length) throw Error('bad NAL');
+      if ((data[i]&31) === 5) key = true;
+      i += n;
+    }
+    // Dropping a reference frame requires resuming at the next IDR.
+    if (decoder.decodeQueueSize >= 6) {
+      decoder.reset();
+      decoder.configure(config);
+      needKey = true;
+    }
+    if (needKey && !key) return;
+    needKey = false;
+    decoder.decode(new EncodedVideoChunk({type:key?'key':'delta',
+      timestamp:Math.round(serial++*1000000/s.info.fps),data}));
+  });
 }
 
 function movieReader(s) {
@@ -163,7 +295,13 @@ function movieReader(s) {
       const b = track.buffered;
       if (b.length) {
         const end = b.end(b.length-1);
-        if (end-video.currentTime > .38) video.currentTime = Math.max(0,end-.10);
+        s.lag = Math.max(0,end-video.currentTime);
+        if (s.lag > .20 && !video.seeking && performance.now()-(s.lastSeek || 0) > 450) {
+          s.lastSeek = performance.now();
+          video.currentTime = Math.max(b.start(b.length-1),end-.065);
+        }
+        const speed = s.lag > .11 ? 1.08 : 1;
+        if (video.playbackRate !== speed) video.playbackRate = speed;
         if (video.currentTime - b.start(0) > 6) { track.remove(0,video.currentTime-2); return; }
       }
       if (queue.length) {
@@ -213,6 +351,7 @@ function jpegReader(s) {
     let start = 0;
     for (let i = 0; i < data.length; i++) {
       if (prev === 255 && data[i] === 217) {
+        s.received++;
         parts.push(data.subarray(start,i+1));
         latest = new Blob(parts,{type:'image/jpeg'});
         render();
